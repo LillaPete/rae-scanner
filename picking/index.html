@@ -3,8 +3,10 @@
 header,.line,.info{display:flex;gap:8px;align-items:center}
 header{position:sticky;top:0;padding:10px 0;background:#071319;z-index:2}
 h1{font-size:clamp(18px,5vw,24px);letter-spacing:-.04em;margin:0 auto 0 0}
-select{max-width:31%;font-size:16px;padding:5px}
-#reload{font-size:24px;line-height:1}
+#sort,#reload{height:44px;border-radius:10px}
+#sort{-webkit-appearance:none;appearance:none;max-width:calc(100% - 174px);font-size:16px;padding:0 25px 0 9px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%238ce8f0' stroke-width='1.6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 8px center;background-size:12px 8px}
+#reload{display:grid;place-items:center;flex:0 0 44px;padding:0}
+#reload svg{width:24px;height:24px}
 #status{font:14px monospace;color:#a4c3ca}
 article{background:#0d2029;border:1px solid #31545e;border-radius:14px;padding:12px;margin-bottom:12px}
 article.found{border-color:#28e8ff;background:#08282e}
@@ -20,7 +22,7 @@ h2{font-size:18px;line-height:1.25;margin:0;overflow-wrap:anywhere}
 dialog{background:#10252e;color:#e6f8fa;border:1px solid #28e8ff;border-radius:12px;max-width:90%;overflow-wrap:anywhere}
 dialog::backdrop{background:#0009}
 </style></head><body><main>
-<header><h1>Picking List</h1><select aria-label="Sort by" id="sort"><option value="locationName">Location</option><option value="sku">SKU</option><option value="productName">Name</option><option value="productTypeName">Type</option></select><button id="reload" aria-label="Refresh">↻</button></header>
+<header><h1>Picking List</h1><select aria-label="Sort by" id="sort"><option value="locationName">Location</option><option value="sku">SKU</option><option value="productName">Name</option><option value="productTypeName">Type</option></select><button id="reload" aria-label="Refresh"><svg aria-hidden="true" class="dashboard-control-icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M20 4v5h-5M4 20v-5h5M4.7 9a8 8 0 0 1 13.5-3L20 9M4 15l1.8 3a8 8 0 0 0 13.5-3"></path></svg></button></header>
 <button id="area" hidden></button><p id="status" role="status"></p><section id="list"></section>
 <dialog id="detail"><p></p><button>Close</button></dialog></main>
 <script>
@@ -85,3 +87,4 @@ $('reload').disabled=$('sort').disabled=true;
 window.openTool=async call=>{api=call;await sync()};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&loaded&&!busy)sync().catch(()=>{})});
 </script><script src="../device.js?v=2"></script><script src="../mobile.js?v=2"></script></body></html>
+
