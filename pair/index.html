@@ -1,0 +1,34 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com">
+<title>RAE · Pair device</title><link rel="stylesheet" href="../mobile.css">
+<main><div class="rail">ROPE ACCESS EQUIP / MOBILE</div><h1>Pair this phone</h1>
+<p id="notice" role="status">Open a fresh link from createDeviceLink in Apps Script.</p>
+<button hidden id="pair">Pair this phone</button>
+<section hidden id="done"><a href="../location/">Location scanner</a> · <a href="../picking/">Photography</a></section></main>
+<script>
+(async()=>{
+ const [encoded,token]=location.hash.slice(1).split('!');
+ history.replaceState(null,'',location.pathname);
+ const msg=document.querySelector('#notice'),btn=document.querySelector('#pair');
+ let url;
+ try{url=decodeURIComponent(encoded)}catch{return}
+ if(!/^https:\/\/script\.google\.com\/(?:a\/macros\/[\w.-]+\/s|macros\/s)\/[\w-]+\/exec$/.test(url)||!(/^[a-f0-9]{64}$/).test(token))return;
+ msg.textContent='Only continue if your administrator sent this link. Pairing grants catalogue access and permission to update the photography list in this tab.';
+ btn.hidden=false;
+ btn.onclick=async()=>{
+  btn.disabled=true;msg.textContent='Pairing…';
+  try{
+   sessionStorage.setItem('rae.test','1');sessionStorage.removeItem('rae.test');
+   const res=await fetch(url,{method:'POST',credentials:'omit',cache:'no-store',body:JSON.stringify({action:'pair',token}),signal:AbortSignal.timeout(30000)});
+   const data=await res.json();
+   if(!res.ok||!data.ok||!(/^[a-f0-9]{12}\.[a-f0-9]{64}$/).test(data.key))throw Error();
+   sessionStorage.setItem('rae.mobile.v1',JSON.stringify({url,key:data.key}));
+   msg.textContent='Paired. Choose a tool and keep this tab open.';
+   document.querySelector('#done').hidden=false;
+  }catch{msg.textContent='Could not pair. Check the web app deployment and Safari storage, then request a fresh link.'}
+  btn.hidden=true;
+ };
+})();
+</script></html>
