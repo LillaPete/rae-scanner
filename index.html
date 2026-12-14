@@ -44,12 +44,11 @@ a{color:#8ce8f0;display:block;padding:18px 0}
 <script>
 'use strict';
 const $=id=>document.getElementById(id),reader=$('reader');
-const lookup=new URLSearchParams(location.hash.slice(1)).get('lookup');
-const linked=/^https:\/\/script\.google\.com\/(?:a\/macros\/[a-zA-Z0-9.-]+\/s|macros\/s)\/[A-Za-z0-9_-]+\/exec$/.test(lookup);
-if(linked){
-  $('back').href=lookup;$('back').hidden=false;
-  $('intro').textContent='A successful scan returns the barcode to your Apps Script location lookup.';
-}
+// Only return to the designated test deployment, including direct visits.
+const lookup='https://script.google.com/a/macros/dicksclimbing.com/s/AKfycbw32Mf0ZJ96MLqsj_r7N1hIe21yP3ytBYQJDB1mL7xTOiRintWs-7UvTNiJ0fskx-qW/exec';
+const back=$('back');
+back.href=lookup;back.hidden=false;
+$('intro').textContent='Location Tool linked · Scans return automatically.';
 $('copy').onclick=async()=>{
   try{await navigator.clipboard.writeText($('result').textContent);$('copy').textContent='Copied'}
   catch{$('copy').textContent='Select the barcode above to copy'}
@@ -95,7 +94,14 @@ function stop(){
 function finish(value){
   stop();reader.close();
   $('result').textContent=value;$('copy').hidden=false;$('copy').textContent='Copy barcode';
-  if(linked)location.replace(lookup+'#'+new URLSearchParams({barcode:value}).toString());
+  const dest=new URL(lookup);
+  dest.hash=new URLSearchParams({barcode:value}).toString();
+  back.href=dest.href;
+  back.textContent='Open this barcode in Location Tool →';
+  $('intro').textContent='Returning to Location Tool…';
+  $('scan').textContent='Scan again';
+  setTimeout(()=>{ $('intro').textContent='If Safari stays here, tap the link below to open your result.' },1800);
+  try{window.location.replace(dest.href)}catch{ $('intro').textContent='Tap the link below to open your result.' }
 }
 async function start(){
   stop();const id=epoch;
