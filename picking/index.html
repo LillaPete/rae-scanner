@@ -11,13 +11,15 @@ h1{font-size:clamp(18px,5vw,24px);letter-spacing:-.04em;margin:0 auto 0 0}
 article{background:#0d2029;border:1px solid #31545e;border-radius:14px;padding:12px;margin-bottom:12px}
 article.found{border-color:#28e8ff;background:#08282e}
 h2{font-size:18px;line-height:1.25;margin:0;overflow-wrap:anywhere}
-.info{justify-content:space-between;border-top:1px solid #274650;padding-top:9px;margin-top:8px}
+.info{justify-content:space-between;margin:2px 0 5px}
 .info button{padding:4px 0;border:0;background:transparent;min-height:36px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .info .sku{flex:1;text-align:left;color:#b2d3db}
 .info .loc{font-size:18px;font-weight:bold;max-width:54%;touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .info .loc[aria-pressed=true]{color:#fff;text-shadow:0 0 7px cyan}
 .line button{flex:1;padding:5px;font-size:15px}
 .line button[aria-pressed=true],#area{border-color:#28e8ff;background:#103b44;color:white}
+.pick+.pick{margin-top:12px;border-top:1px solid #31545e;padding-top:7px}
+.pick.found .variant{color:#28e8ff}
 .variant{color:#a4c3ca;font-size:16px;overflow-wrap:anywhere;margin-top:5px}
 dialog{background:#10252e;color:#e6f8fa;border:1px solid #28e8ff;border-radius:12px;max-width:90%;overflow-wrap:anywhere}
 dialog::backdrop{background:#0009}
@@ -52,18 +54,36 @@ function locationButton(r){
 }
 function render(){
  const key=$('sort').value;
- const shown=rows.filter(r=>!filter||area(r)===filter).sort((a,b)=>String(a[key]||'~').localeCompare(String(b[key]||'~'),'en',{numeric:true}));
+ const shown=rows.filter(r=>!filter||area(r)===filter);
+ const compare=new Intl.Collator('en',{numeric:true,sensitivity:'base'});
+ shown.sort((a,b)=>{
+   const x=String(a[key]||'').trim(),y=String(b[key]||'').trim();
+   return Number(!x)-Number(!y)||compare.compare(x,y)||compare.compare(a.sku,b.sku);
+ });
+ // Map insertion order places each panel at its first visible sorted variant.
+ const groups=new Map();
+ for(const r of shown){
+   const name=String(r.productName||'').trim().replace(/\s+/g,' ').toLowerCase()||r;
+   if(!groups.has(name))groups.set(name,[]);
+   groups.get(name).push(r);
+ }
  $('area').hidden=!filter;$('area').textContent=filter+' ×';
  $('status').textContent=shown.length?shown.filter(r=>r.found).length+' of '+shown.length+' found · '+shown.filter(r=>r.photographed).length+' photographed':filter?'No items in this area':'No items to pick';
  $('list').replaceChildren();
- for(const r of shown){
-   const card=el('article','',r.found?'found':''),info=el('div','','info'),line=el('div','','line');
-   card.append(el('h2',r.productName),el('div',String(r.variant||'Single').replaceAll('||',' / '),'variant'));
-   info.append(button(r.sku,()=>popup(r.sku),'sku'),el('span','×'+Number(r.inStock||0)),locationButton(r));
-   for(const [field,title] of [['found','Found'],['photographed','Photographed']]){
-     const b=button((r[field]?'✓ ':'')+title,()=>update(r,field));b.setAttribute('aria-pressed',!!r[field]);line.append(b);
+ for(const group of groups.values()){
+   const card=el('article','',group.every(r=>r.found)?'found':'');
+   card.append(el('h2',group[0].productName||group[0].sku));
+   for(const r of group){
+     const pick=el('div','',r.found?'pick found':'pick'),info=el('div','','info'),line=el('div','','line');
+     pick.append(el('div',String(r.variant||'Single').replaceAll('||',' / '),'variant'));
+     info.append(button(r.sku,()=>popup(r.sku),'sku'),el('span','×'+Number(r.inStock||0)),locationButton(r));
+     for(const [field,title] of [['found','Found'],['photographed','Photographed']]){
+       const b=button((r[field]?'✓ ':'')+title,()=>update(r,field));b.setAttribute('aria-pressed',!!r[field]);line.append(b);
+     }
+     pick.append(info,line);
+     card.append(pick);
    }
-   card.append(info,line);$('list').append(card);
+   $('list').append(card);
  }
 }
 async function sync(change){
@@ -87,4 +107,5 @@ $('reload').disabled=$('sort').disabled=true;
 window.openTool=async call=>{api=call;await sync()};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&loaded&&!busy)sync().catch(()=>{})});
 </script><script src="../device.js?v=2"></script><script src="../mobile.js?v=2"></script></body></html>
+
 
