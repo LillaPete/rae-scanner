@@ -69,6 +69,7 @@ function render(){
  }
  $('area').hidden=!filter;$('area').textContent=filter+' ×';
  $('status').textContent=shown.length?shown.filter(r=>r.found).length+' of '+shown.length+' found · '+shown.filter(r=>r.photographed).length+' photographed':filter?'No items in this area':'No items to pick';
+ $('status').textContent+=(pending.length?' · Saving '+pending.length+'…':'')+warning;
  $('list').replaceChildren();
  for(const group of groups.values()){
    const card=el('article','',group.every(r=>r.found)?'found':'');
@@ -78,7 +79,7 @@ function render(){
      pick.append(el('div',String(r.variant||'Single').replaceAll('||',' / '),'variant'));
      info.append(button(r.sku,()=>popup(r.sku),'sku'),el('span','×'+Number(r.inStock||0)),locationButton(r));
      for(const [field,title] of [['found','Found'],['photographed','Photographed']]){
-       const b=button((r[field]?'✓ ':'')+title,()=>update(r,field));b.setAttribute('aria-pressed',!!r[field]);line.append(b);
+       const b=button((r[field]?'✓ ':'')+title,()=>update(r,field));b.setAttribute('aria-pressed',!!r[field]);b.disabled=pending.some(p=>p.sku===r.sku&&p.remove);line.append(b);
      }
      pick.append(info,line);
      card.append(pick);
@@ -86,20 +87,60 @@ function render(){
    $('list').append(card);
  }
 }
-async function sync(change){
+let confirmed=[],pending=[],warning='';
+function repaint(){
+ rows=confirmed.map(r=>({...r}));
+ for(const p of pending){
+   const item=rows.find(r=>r.sku===p.sku);
+   if(item&&!p.remove)item[p.field]=!p.expected;
+ }
+ render();
+}
+async function sync(){
  if(busy||!api)return;
- busy=true;$('list').inert=true;$('reload').disabled=true;$('sort').disabled=true;
- $('status').textContent=change?'Saving…':'Loading…';
- try{rows=await api(change?'mark':'picks',change||{});loaded=true;render()}
- catch(e){$('status').textContent=e.message;loaded=false;throw e}
- finally{busy=false;$('list').inert=!loaded;$('reload').disabled=false;$('sort').disabled=!loaded}
+ busy=true;$('reload').disabled=true;
+ if(!loaded)$('status').textContent='Loading…';
+ try{
+   confirmed=await api('picks',{});
+   loaded=true;warning='';repaint();
+ }catch(e){$('status').textContent=e.message;throw e}
+ finally{busy=false;$('reload').disabled=false;$('sort').disabled=!loaded;drain()}
+}
+async function drain(){
+ if(busy||!pending.length)return;
+ busy=true;$('reload').disabled=true;
+ try{
+   while(pending.length){
+     const p=pending[0];
+     try{
+       const item=confirmed.find(r=>r.sku===p.sku);
+       if(!item)throw Error('Item no longer listed');
+       if(!!item[p.field]===p.expected){
+         confirmed=await api('mark',p);
+         const saved=confirmed.find(r=>r.sku===p.sku);
+         if(p.remove?!!saved:(!saved||!!saved[p.field]===p.expected))throw Error('Change unconfirmed');
+       }else if(p.remove)throw Error('Status changed');
+       pending.shift();
+     }catch(e){
+       // Later taps on this SKU may depend on the failed write.
+       pending=pending.filter(q=>q.sku!==p.sku);
+       warning+=' Check '+p.sku+' — '+e.message+'.';
+       repaint();
+       try{confirmed=await api('picks',{})}catch{warning+=' Refresh to verify.'}
+     }
+     repaint();
+   }
+ }finally{busy=false;$('reload').disabled=false}
 }
 function update(r,field){
- if(!loaded||busy)return;
+ if(!loaded||pending.some(p=>p.sku===r.sku&&p.remove))return;
  const remove=field==='photographed'&&r.photographed;
  if(remove&&!confirm('Complete and remove '+r.sku+' from the shared list?'))return;
- sync({sku:r.sku,field,expected:!!r[field],remove:!!remove}).catch(()=>{});
+ pending.push({sku:r.sku,field,expected:!!r[field],remove:!!remove});
+ repaint();
+ drain();
 }
+window.addEventListener('beforeunload',e=>{if(pending.length){e.preventDefault();e.returnValue=''}});
 $('sort').onchange=render;
 $('area').onclick=()=>{filter='';render()};
 $('reload').onclick=()=>sync().catch(()=>{});
