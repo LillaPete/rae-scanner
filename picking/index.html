@@ -1,0 +1,87 @@
+<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="referrer" content="no-referrer"><title>Photography · Picking List</title><link rel="stylesheet" href="../mobile.css">
+<style>
+header,.line,.info{display:flex;gap:8px;align-items:center}
+header{position:sticky;top:0;padding:10px 0;background:#071319;z-index:2}
+h1{font-size:clamp(18px,5vw,24px);letter-spacing:-.04em;margin:0 auto 0 0}
+select{max-width:31%;font-size:16px;padding:5px}
+#reload{font-size:24px;line-height:1}
+#status{font:14px monospace;color:#a4c3ca}
+article{background:#0d2029;border:1px solid #31545e;border-radius:14px;padding:12px;margin-bottom:12px}
+article.found{border-color:#28e8ff;background:#08282e}
+h2{font-size:18px;line-height:1.25;margin:0;overflow-wrap:anywhere}
+.info{justify-content:space-between;border-top:1px solid #274650;padding-top:9px;margin-top:8px}
+.info button{padding:4px 0;border:0;background:transparent;min-height:36px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.info .sku{flex:1;text-align:left;color:#b2d3db}
+.info .loc{font-size:18px;font-weight:bold;max-width:54%;touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.info .loc[aria-pressed=true]{color:#fff;text-shadow:0 0 7px cyan}
+.line button{flex:1;padding:5px;font-size:15px}
+.line button[aria-pressed=true],#area{border-color:#28e8ff;background:#103b44;color:white}
+.variant{color:#a4c3ca;font-size:16px;overflow-wrap:anywhere;margin-top:5px}
+dialog{background:#10252e;color:#e6f8fa;border:1px solid #28e8ff;border-radius:12px;max-width:90%;overflow-wrap:anywhere}
+dialog::backdrop{background:#0009}
+</style></head><body><main>
+<header><h1>Picking List</h1><select aria-label="Sort by" id="sort"><option value="locationName">Location</option><option value="sku">SKU</option><option value="productName">Name</option><option value="productTypeName">Type</option></select><button id="reload" aria-label="Refresh">↻</button></header>
+<button id="area" hidden></button><p id="status" role="status"></p><section id="list"></section>
+<dialog id="detail"><p></p><button>Close</button></dialog></main>
+<script>
+const $=id=>document.getElementById(id);
+let rows=[],api,busy=false,filter='',loaded=false;
+function el(tag,text,cls){const node=document.createElement(tag);node.textContent=text||'';node.className=cls||'';return node}
+function button(text,fn,cls){const b=el('button',text,cls);b.onclick=fn;return b}
+function popup(text){$('detail').querySelector('p').textContent=text;$('detail').showModal()}
+$('detail').onclick=()=>$('detail').close();
+const area=r=>(r.locationName||'').split('.').slice(0,3).join('.');
+function locationButton(r){
+ let hold,x,y,held=false;
+ const b=button(r.locationName||'Unknown',()=>{
+   if(held){held=false;return}
+   if(filter){filter='';render()}else popup(r.locationName||'Location unknown');
+ },'loc');
+ b.setAttribute('aria-pressed',!!filter);
+ b.oncontextmenu=e=>e.preventDefault();
+ b.onpointerdown=e=>{
+   held=false;x=e.clientX;y=e.clientY;
+   if(!r.locationName||filter)return;
+   hold=setTimeout(()=>{held=true;filter=area(r);render()},550);
+ };
+ b.onpointermove=e=>{if(Math.hypot(e.clientX-x,e.clientY-y)>9)clearTimeout(hold)};
+ b.onpointerup=b.onpointercancel=b.onpointerleave=()=>clearTimeout(hold);
+ return b;
+}
+function render(){
+ const key=$('sort').value;
+ const shown=rows.filter(r=>!filter||area(r)===filter).sort((a,b)=>String(a[key]||'~').localeCompare(String(b[key]||'~'),'en',{numeric:true}));
+ $('area').hidden=!filter;$('area').textContent=filter+' ×';
+ $('status').textContent=shown.length?shown.filter(r=>r.found).length+' of '+shown.length+' found · '+shown.filter(r=>r.photographed).length+' photographed':filter?'No items in this area':'No items to pick';
+ $('list').replaceChildren();
+ for(const r of shown){
+   const card=el('article','',r.found?'found':''),info=el('div','','info'),line=el('div','','line');
+   card.append(el('h2',r.productName),el('div',String(r.variant||'Single').replaceAll('||',' / '),'variant'));
+   info.append(button(r.sku,()=>popup(r.sku),'sku'),el('span','×'+Number(r.inStock||0)),locationButton(r));
+   for(const [field,title] of [['found','Found'],['photographed','Photographed']]){
+     const b=button((r[field]?'✓ ':'')+title,()=>update(r,field));b.setAttribute('aria-pressed',!!r[field]);line.append(b);
+   }
+   card.append(info,line);$('list').append(card);
+ }
+}
+async function sync(change){
+ if(busy||!api)return;
+ busy=true;$('list').inert=true;$('reload').disabled=true;$('sort').disabled=true;
+ $('status').textContent=change?'Saving…':'Loading…';
+ try{rows=await api(change?'mark':'picks',change||{});loaded=true;render()}
+ catch(e){$('status').textContent=e.message;loaded=false;throw e}
+ finally{busy=false;$('list').inert=!loaded;$('reload').disabled=false;$('sort').disabled=!loaded}
+}
+function update(r,field){
+ if(!loaded||busy)return;
+ const remove=field==='photographed'&&r.photographed;
+ if(remove&&!confirm('Complete and remove '+r.sku+' from the shared list?'))return;
+ sync({sku:r.sku,field,expected:!!r[field],remove:!!remove}).catch(()=>{});
+}
+$('sort').onchange=render;
+$('area').onclick=()=>{filter='';render()};
+$('reload').onclick=()=>sync().catch(()=>{});
+$('reload').disabled=$('sort').disabled=true;
+window.openTool=async call=>{api=call;await sync()};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&loaded&&!busy)sync().catch(()=>{})});
+</script><script src="../mobile.js"></script></body></html>
