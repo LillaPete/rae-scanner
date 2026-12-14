@@ -84,4 +84,4 @@ $('reload').onclick=()=>sync().catch(()=>{});
 $('reload').disabled=$('sort').disabled=true;
 window.openTool=async call=>{api=call;await sync()};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&loaded&&!busy)sync().catch(()=>{})});
-</script><script src="../mobile.js"></script></body></html>
+</script><script src="../device.js?v=2"></script><script src="../mobile.js?v=2"></script></body></html>
