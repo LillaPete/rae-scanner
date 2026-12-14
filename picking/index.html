@@ -16,7 +16,7 @@ h2{font-size:18px;line-height:1.25;margin:0;overflow-wrap:anywhere}
 .info .sku{flex:1;text-align:left;color:#b2d3db}
 .info .loc{font-size:18px;font-weight:bold;max-width:54%;touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .info .loc[aria-pressed=true]{color:#fff;text-shadow:0 0 7px cyan}
-.line button{flex:1;padding:5px;font-size:15px}
+.line button{touch-action:manipulation;flex:1;padding:5px;font-size:15px}
 .line button[aria-pressed=true],#area{border-color:#28e8ff;background:#103b44;color:white}
 .pick+.pick{margin-top:12px;border-top:1px solid #31545e;padding-top:7px}
 .pick.found .variant{color:#28e8ff}
@@ -52,7 +52,26 @@ function locationButton(r){
  b.onpointerup=b.onpointercancel=b.onpointerleave=()=>clearTimeout(hold);
  return b;
 }
+const views=new Map();
+function counts(shown){
+ $('status').textContent=shown.length?shown.filter(r=>r.found).length+' of '+shown.length+' found · '+shown.filter(r=>r.photographed).length+' photographed':filter?'No items in this area':'No items to pick';
+ $('status').textContent+=warning;
+}
+function paint(r){
+ const v=views.get(r.sku);
+ if(!v)return;
+ v.pick.classList.toggle('found',!!r.found);
+ v.card.classList.toggle('found',v.group.every(x=>x.found));
+ const removing=pending.some(p=>p.sku===r.sku&&p.remove);
+ for(const [field,title,b] of v.buttons){
+   const label=(r[field]?'✓ ':'')+title;
+   if(b.textContent!==label)b.textContent=label;
+   b.setAttribute('aria-pressed',!!r[field]);
+   b.disabled=removing;
+ }
+}
 function render(){
+ views.clear();
  const key=$('sort').value;
  const shown=rows.filter(r=>!filter||area(r)===filter);
  const compare=new Intl.Collator('en',{numeric:true,sensitivity:'base'});
@@ -68,8 +87,7 @@ function render(){
    groups.get(name).push(r);
  }
  $('area').hidden=!filter;$('area').textContent=filter+' ×';
- $('status').textContent=shown.length?shown.filter(r=>r.found).length+' of '+shown.length+' found · '+shown.filter(r=>r.photographed).length+' photographed':filter?'No items in this area':'No items to pick';
- $('status').textContent+=(pending.length?' · Saving '+pending.length+'…':'')+warning;
+ counts(shown);
  $('list').replaceChildren();
  for(const group of groups.values()){
    const card=el('article','',group.every(r=>r.found)?'found':'');
@@ -78,8 +96,10 @@ function render(){
      const pick=el('div','',r.found?'pick found':'pick'),info=el('div','','info'),line=el('div','','line');
      pick.append(el('div',String(r.variant||'Single').replaceAll('||',' / '),'variant'));
      info.append(button(r.sku,()=>popup(r.sku),'sku'),el('span','×'+Number(r.inStock||0)),locationButton(r));
+     const buttons=[];
+     views.set(r.sku,{pick,card,group,buttons});
      for(const [field,title] of [['found','Found'],['photographed','Photographed']]){
-       const b=button((r[field]?'✓ ':'')+title,()=>update(r,field));b.setAttribute('aria-pressed',!!r[field]);b.disabled=pending.some(p=>p.sku===r.sku&&p.remove);line.append(b);
+       const b=button((r[field]?'✓ ':'')+title,()=>update(r,field));b.setAttribute('aria-pressed',!!r[field]);b.disabled=pending.some(p=>p.sku===r.sku&&p.remove);buttons.push([field,title,b]);line.append(b);
      }
      pick.append(info,line);
      card.append(pick);
@@ -89,12 +109,25 @@ function render(){
 }
 let confirmed=[],pending=[],warning='';
 function repaint(){
- rows=confirmed.map(r=>({...r}));
+ const prior=new Map(rows.map(r=>[r.sku,r]));
+ const next=confirmed.map(r=>({...r}));
+ const bySku=new Map(next.map(r=>[r.sku,r]));
  for(const p of pending){
-   const item=rows.find(r=>r.sku===p.sku);
+   const item=bySku.get(p.sku);
    if(item&&!p.remove)item[p.field]=!p.expected;
  }
- render();
+ const fields=['productName','variant','locationName','productTypeName','inStock'];
+ if(next.length!==rows.length||next.some(r=>!prior.has(r.sku)||fields.some(k=>prior.get(r.sku)[k]!==r[k]))){
+   rows=next;render();return;
+ }
+ const changed=[];
+ for(const r of next){
+   const old=prior.get(r.sku);
+   if(old.found!==r.found||old.photographed!==r.photographed||views.get(r.sku)?.buttons[0][2].disabled)changed.push(old);
+   Object.assign(old,r);
+ }
+ changed.forEach(paint);
+ counts(rows.filter(r=>!filter||area(r)===filter));
 }
 async function sync(){
  if(busy||!api)return;
@@ -137,8 +170,10 @@ function update(r,field){
  const remove=field==='photographed'&&r.photographed;
  if(remove&&!confirm('Complete and remove '+r.sku+' from the shared list?'))return;
  pending.push({sku:r.sku,field,expected:!!r[field],remove:!!remove});
- repaint();
- drain();
+ if(!remove)r[field]=!r[field];
+ paint(r);
+ counts(rows.filter(x=>!filter||area(x)===filter));
+ setTimeout(drain,0);
 }
 window.addEventListener('beforeunload',e=>{if(pending.length){e.preventDefault();e.returnValue=''}});
 $('sort').onchange=render;
@@ -148,5 +183,6 @@ $('reload').disabled=$('sort').disabled=true;
 window.openTool=async call=>{api=call;await sync()};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&loaded&&!busy)sync().catch(()=>{})});
 </script><script src="../device.js?v=2"></script><script src="../mobile.js?v=2"></script></body></html>
+
 
 
