@@ -26,22 +26,22 @@ p{color:#a4c3ca;line-height:1.5}
 output{display:block;font:22px monospace;overflow-wrap:anywhere;margin:24px 0;color:#8ce8f0}
 a{color:#8ce8f0;display:block;padding:18px 0}
 </style></head><body>
-<main>
+<main id="summary" hidden>
 <h1>Barcode scanner</h1>
 <p id="intro">Scan a product barcode using your rear camera.</p>
-<button id="scan"><svg aria-hidden="true" width="29" height="29" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M3 6.5h4L9 4h6l2 2.5h4a1 1 0 0 1 1 1V19a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7.5a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4.2"/></svg> Start camera</button>
+
 <output id="result"></output>
 <button id="copy" hidden>Copy barcode</button>
 <a id="back" hidden>Return to location lookup</a>
 </main>
-<dialog id="reader" aria-label="Barcode scanner">
+<main id="reader" aria-label="Barcode scanner">
 <header>Scan barcode<button id="close">Close</button></header>
 <div class="frame" hidden><video muted playsinline autoplay></video></div>
 <p id="status" role="status"></p>
-<button id="retry" hidden style="width:100%;margin-bottom:10px">Start camera</button>
+<button id="retry" hidden style="width:100%;margin-bottom:10px">Retry camera</button>
 <button id="take">Take a barcode photo</button>
 <input hidden id="file" type="file" accept="image/*" capture="environment">
-</dialog>
+</main>
 <script>
 'use strict';
 const $=id=>document.getElementById(id),reader=$('reader');
@@ -93,29 +93,33 @@ function stop(){
 }
 
 function finish(value){
-  stop();reader.close();
+  resume=false;stop();reader.hidden=true;$('summary').hidden=false;
   $('result').textContent=value;$('copy').hidden=false;$('copy').textContent='Copy barcode';
   const dest=new URL(lookup);
   dest.hash=new URLSearchParams({barcode:value}).toString();
   back.href=dest.href;
   back.textContent='Open this barcode in Location Tool →';
   $('intro').textContent='Returning to Location Tool…';
-  $('scan').textContent='Scan again';
+
   setTimeout(()=>{ $('intro').textContent='If Safari stays here, tap the link below to open your result.' },1800);
   try{window.location.replace(dest.href)}catch{ $('intro').textContent='Tap the link below to open your result.' }
 }
 async function start(){
   stop();const id=epoch;
   $('retry').hidden=true;
-  if(!reader.open)reader.showModal();
+  frame.hidden=false;
   video.muted=true;video.playsInline=true;
   statusLine.textContent='Allow camera access to scan a barcode.';
   try{
     const live=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920}},audio:false});
     if(id!==epoch){live.getTracks().forEach(t=>t.stop());return}
-    stream=live;video.srcObject=live;frame.hidden=false;
+    stream=live;video.srcObject=live;
     statusLine.textContent='Starting scanner…';
-    await Promise.all([video.play(),decoder()]);
+    await Promise.all([video.play().catch(async err=>{
+      if(id!==epoch||err.name==='NotAllowedError')throw err;
+      await new Promise(resolve=>setTimeout(resolve,250));
+      if(id===epoch)await video.play();
+    }),decoder()]);
     if(id!==epoch)return;
     statusLine.textContent='Centre one barcode in the frame. Hold steady with the bars vertical.';
     let last='';
@@ -131,16 +135,16 @@ async function start(){
     tick();
   }catch(e){
     if(id!==epoch)return;
-    stop();$('retry').hidden=false;statusLine.textContent=e.message?.startsWith('Scanner download')?e.message:'Tap Start camera to retry. If access is blocked, check camera permissions or take a photo.';
+    stop();$('retry').hidden=false;
+    statusLine.textContent=e.name==='NotAllowedError'?'Camera access was blocked. Allow camera access for this site, then retry.':e.message?.startsWith('Scanner download')?e.message:'Camera unavailable ('+e.name+'). Retry or take a photo.';
   }
 }
-$('scan').onclick=start;
-$('retry').onclick=start;
-$('close').onclick=()=>{stop();reader.close()};
-reader.onclose=()=>{if(!reader.open)stop()};
-$('take').onclick=()=>{stop();statusLine.textContent='Take a clear, close photo of one complete barcode.';$('file').value='';$('file').click()};
+let resume=true;
+$('retry').onclick=()=>{resume=false;start()};
+$('close').onclick=()=>{resume=false;stop();location.replace(lookup)};
+$('take').onclick=()=>{resume=false;stop();$('retry').hidden=false;statusLine.textContent='Take a clear, close photo of one complete barcode.';$('file').value='';$('file').click()};
 $('file').onchange=async e=>{
-  const file=e.target.files[0];if(!file||!reader.open)return;
+  const file=e.target.files[0];if(!file||reader.hidden)return;
   const id=++epoch,url=URL.createObjectURL(file),img=new Image();
   statusLine.textContent='Reading barcode…';
   try{
@@ -152,18 +156,18 @@ $('file').onchange=async e=>{
   }catch(err){if(id===epoch)statusLine.textContent=err.message?.startsWith('Scanner download')?err.message:'Unable to read this photo. Try another.'}
   finally{URL.revokeObjectURL(url)}
 };
-document.addEventListener('visibilitychange',()=>{
-  if(document.hidden&&reader.open&&!frame.hidden){stop();reader.close()}
-  
-});
-window.addEventListener('pagehide',stop);
-// The Location Tool camera icon has already initiated this navigation.
-if(window.self===window.top){
-  if(!document.hidden)start();
-  else document.addEventListener('visibilitychange',function firstVisible(){
-    if(document.hidden)return;
-    document.removeEventListener('visibilitychange',firstVisible);
+// Open immediately on a fresh navigation or when Safari restores a suspended page.
+function openWhenVisible(){
+  if(resume&&!document.hidden&&!reader.hidden&&window.self===window.top){
+    resume=false;
     start();
-  });
+  }
 }
+function suspend(){
+  if(!reader.hidden&&!frame.hidden){resume=true;stop()}
+}
+window.addEventListener('pagehide',suspend);
+window.addEventListener('pageshow',openWhenVisible);
+document.addEventListener('visibilitychange',()=>document.hidden?suspend():openWhenVisible());
+openWhenVisible();
 </script></body></html>
