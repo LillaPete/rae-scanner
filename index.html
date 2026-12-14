@@ -38,6 +38,7 @@ a{color:#8ce8f0;display:block;padding:18px 0}
 <header>Scan barcode<button id="close">Close</button></header>
 <div class="frame" hidden><video muted playsinline autoplay></video></div>
 <p id="status" role="status"></p>
+<button id="retry" hidden style="width:100%;margin-bottom:10px">Start camera</button>
 <button id="take">Take a barcode photo</button>
 <input hidden id="file" type="file" accept="image/*" capture="environment">
 </dialog>
@@ -105,7 +106,10 @@ function finish(value){
 }
 async function start(){
   stop();const id=epoch;
-  reader.showModal();statusLine.textContent='Allow camera access to scan a barcode.';
+  $('retry').hidden=true;
+  if(!reader.open)reader.showModal();
+  video.muted=true;video.playsInline=true;
+  statusLine.textContent='Allow camera access to scan a barcode.';
   try{
     const live=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920}},audio:false});
     if(id!==epoch){live.getTracks().forEach(t=>t.stop());return}
@@ -121,16 +125,17 @@ async function start(){
         const code=decode(video,false);
         if(code&&code===last){finish(code);return}
         last=code;
-        loop=setTimeout(tick,160);
+        loop=setTimeout(tick,120);
       }catch{stop();statusLine.textContent='Live decoding stopped. Try a photo or enter the number manually.'}
     }
     tick();
   }catch(e){
     if(id!==epoch)return;
-    stop();statusLine.textContent=e.message?.startsWith('Scanner download')?e.message:'Live camera unavailable. Try a barcode photo, or check camera permissions.';
+    stop();$('retry').hidden=false;statusLine.textContent=e.message?.startsWith('Scanner download')?e.message:'Tap Start camera to retry. If access is blocked, check camera permissions or take a photo.';
   }
 }
 $('scan').onclick=start;
+$('retry').onclick=start;
 $('close').onclick=()=>{stop();reader.close()};
 reader.onclose=()=>{if(!reader.open)stop()};
 $('take').onclick=()=>{stop();statusLine.textContent='Take a clear, close photo of one complete barcode.';$('file').value='';$('file').click()};
@@ -152,4 +157,13 @@ document.addEventListener('visibilitychange',()=>{
   
 });
 window.addEventListener('pagehide',stop);
+// The Location Tool camera icon has already initiated this navigation.
+if(window.self===window.top){
+  if(!document.hidden)start();
+  else document.addEventListener('visibilitychange',function firstVisible(){
+    if(document.hidden)return;
+    document.removeEventListener('visibilitychange',firstVisible);
+    start();
+  });
+}
 </script></body></html>
