@@ -101,6 +101,7 @@ function render(){
      for(const [field,title] of [['found','Found'],['photographed','Photographed']]){
        const b=button((r[field]?'✓ ':'')+title,()=>update(r,field));b.setAttribute('aria-pressed',!!r[field]);b.disabled=pending.some(p=>p.sku===r.sku&&p.remove);buttons.push([field,title,b]);line.append(b);
      }
+     if(r.photoStatus)pick.append(el('div',r.photoStatus,'variant'));
      pick.append(info,line);
      card.append(pick);
    }
@@ -180,9 +181,11 @@ $('sort').onchange=render;
 $('area').onclick=()=>{filter='';render()};
 $('reload').onclick=()=>sync().catch(()=>{});
 $('reload').disabled=$('sort').disabled=true;
+setInterval(()=>{if(!document.hidden&&loaded&&!busy&&!pending.length&&!$('detail').open)sync().catch(()=>{})},15*60*1000);
 window.openTool=async call=>{api=call;await sync()};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&loaded&&!busy)sync().catch(()=>{})});
 </script><script src="../device.js?v=2"></script><script src="../mobile.js?v=2"></script></body></html>
+
 
 
 
